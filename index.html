@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #13151f; --surface: #1a1d2e; --surface2: #1f2235;
+    --blue: #5b9ef9; --blue-dim: #3a6db5; --green: #4fc98e;
+    --text: #e8eaf6; --text-dim: #8892b0; --text-muted: #4a5568;
+    --border: #2a2f4a; --ring-bg: #1e2236;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  #overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; backdrop-filter: blur(2px); }
+  #overlay.open { display: block; }
+  #hamburger { position: fixed; top: 18px; right: 18px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; width: 42px; height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; z-index: 200; transition: background 0.2s; }
+  #hamburger:hover { background: var(--surface); }
+  #hamburger span { display: block; width: 18px; height: 2px; background: var(--text); border-radius: 2px; transition: all 0.3s; }
+  #hamburger.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+  #hamburger.open span:nth-child(2) { opacity: 0; }
+  #hamburger.open span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
+  #drawer { position: fixed; top: 0; right: -380px; width: 360px; height: 100vh; background: var(--surface); border-left: 1px solid var(--border); z-index: 150; transition: right 0.35s cubic-bezier(0.4,0,0.2,1); overflow-y: auto; padding: 24px 20px 32px; }
+  #drawer.open { right: 0; }
+  .drawer-title { font-family: 'DM Serif Display', serif; font-size: 1.3rem; color: var(--text); margin-bottom: 24px; padding-top: 8px; }
+  .tabs { display: flex; gap: 4px; background: var(--bg); border-radius: 10px; padding: 4px; margin-bottom: 24px; }
+  .tab { flex: 1; padding: 7px; text-align: center; font-size: 0.72rem; font-weight: 500; color: var(--text-dim); border-radius: 7px; cursor: pointer; transition: all 0.2s; }
+  .tab.active { background: var(--surface2); color: var(--text); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .config-section { margin-bottom: 20px; }
+  .config-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 12px; }
+  .config-row { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  .config-row-label { font-size: 0.85rem; color: var(--text-dim); }
+  .config-num { display: flex; align-items: center; gap: 10px; }
+  .config-num button { background: var(--surface2); border: 1px solid var(--border); color: var(--text); width: 28px; height: 28px; border-radius: 7px; font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+  .config-num button:hover { background: var(--blue); border-color: var(--blue); }
+  .config-num span { font-size: 0.95rem; font-weight: 600; min-width: 28px; text-align: center; }
+  .label-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .label-item { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 10px; padding: 10px 14px; cursor: pointer; transition: background 0.15s; border: 1.5px solid transparent; }
+  .label-item.selected { border-color: var(--blue); background: #1a2642; }
+  .label-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .label-name { font-size: 0.85rem; flex: 1; color: var(--text-dim); }
+  .label-item.selected .label-name { color: var(--text); }
+  .label-stat { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+  .label-delete { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem; padding: 2px 4px; border-radius: 4px; transition: color 0.15s; }
+  .label-delete:hover { color: #e57373; }
+  .add-label-row { display: flex; gap: 8px; align-items: center; }
+  .add-label-input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); font-size: 0.82rem; font-family: 'DM Sans', sans-serif; outline: none; transition: border-color 0.2s; }
+  .add-label-input:focus { border-color: var(--blue); }
+  .add-label-btn { background: var(--blue); border: none; border-radius: 8px; color: #fff; font-size: 1.1rem; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+  .add-label-btn:hover { background: var(--blue-dim); }
+  .stat-card { background: var(--bg); border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  .stat-icon { width: 36px; height: 36px; border-radius: 10px; background: #1e2a4a; display: flex; align-items: center; justify-content: center; color: var(--blue); font-size: 1rem; flex-shrink: 0; }
+  .stat-info { flex: 1; }
+  .stat-title { font-size: 0.7rem; color: var(--text-muted); margin-bottom: 2px; }
+  .stat-value { font-size: 1.05rem; font-weight: 600; color: var(--text); }
+  .wow-section { margin-top: 16px; }
+  .wow-title { font-size: 0.75rem; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+  .wow-row { margin-bottom: 10px; }
+  .wow-label { font-size: 0.72rem; color: var(--text-muted); }
+  .wow-val { font-size: 1.3rem; font-weight: 700; color: var(--text); }
+  .wow-sub { font-size: 0.75rem; color: var(--text-dim); display: inline; }
+  .wow-delta { font-size: 0.78rem; font-weight: 600; }
+  .wow-delta.up { color: var(--green); }
+  .wow-delta.down { color: #e57373; }
+  .chart-section { margin-top: 16px; }
+  .chart-title { font-size: 0.75rem; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+  #statsChart { width: 100%; height: 100px; }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  #app { display: flex; flex-direction: column; align-items: center; gap: 32px; }
+  #activeLabelBadge { display: none; align-items: center; gap: 7px; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 5px 14px; font-size: 0.78rem; color: var(--text-dim); }
+  #activeLabelBadge.visible { display: flex; }
+  #activeLabelDot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+  .ring-wrap { position: relative; width: 260px; height: 260px; }
+  #ringBg { position: absolute; inset: 0; border-radius: 50%; border: 5px solid var(--ring-bg); }
+  .ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .ring-circle { fill: none; stroke: var(--blue); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke 0.4s; }
+  .ring-inner { position: absolute; inset: 12px; background: var(--bg); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .phase-label { font-size: 0.78rem; font-weight: 500; color: var(--text-dim); }
+  .session-label { font-size: 0.7rem; color: var(--text-muted); }
+  #timeDisplay { font-family: 'DM Serif Display', serif; font-size: 3rem; letter-spacing: 0.02em; color: var(--text); line-height: 1; }
+  .controls { display: flex; align-items: center; gap: 16px; }
+  .ctrl-btn { display: flex; align-items: center; gap: 7px; background: none; border: none; color: var(--text-dim); font-size: 0.85rem; font-family: 'DM Sans', sans-serif; cursor: pointer; padding: 8px 12px; border-radius: 8px; transition: color 0.15s, background 0.15s; }
+  .ctrl-btn:hover { color: var(--text); background: var(--surface2); }
+  #startBtn { background: var(--blue); color: #fff; border: none; border-radius: 10px; padding: 10px 32px; font-size: 0.9rem; font-family: 'DM Sans', sans-serif; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s, transform 0.1s; }
+  #startBtn:hover { background: var(--blue-dim); }
+  #startBtn:active { transform: scale(0.97); }
+  .phase-dots { display: flex; gap: 6px; }
+  .phase-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); transition: background 0.3s; }
+  .phase-dot.active { background: var(--blue); }
+  .phase-dot.done { background: var(--green); }
+  .save-btn { width: 100%; background: var(--blue); border: none; border-radius: 10px; color: #fff; font-family: 'DM Sans', sans-serif; font-size: 0.85rem; font-weight: 600; padding: 11px; cursor: pointer; margin-top: 6px; transition: background 0.15s; }
+  .save-btn:hover { background: var(--blue-dim); }
+  .color-row { display: flex; gap: 6px; margin-top: 8px; }
+  .color-swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: border-color 0.15s, transform 0.15s; }
+  .color-swatch:hover, .color-swatch.selected { border-color: var(--text); transform: scale(1.15); }
+  .scrollbar-hide { scrollbar-width: none; }
+  .scrollbar-hide::-webkit-scrollbar { display: none; }
+
+  /* ── LABEL STATS */
+  .label-stats-section { margin-top: 4px; }
+  .pie-wrap { display: flex; justify-content: center; margin: 12px 0 16px; }
+  #pieChart { width: 160px; height: 160px; }
+  .pie-legend { display: flex; flex-direction: column; gap: 7px; }
+  .pie-legend-row { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 8px; padding: 8px 12px; }
+  .pie-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .pie-legend-name { font-size: 0.82rem; color: var(--text-dim); flex: 1; }
+  .pie-legend-vals { text-align: right; }
+  .pie-legend-mins { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+  .pie-legend-pct { font-size: 0.7rem; color: var(--text-muted); }
+  .no-label-data { text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 24px 0; }
+  .label-stats-header { font-size: 0.75rem; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+  .label-top-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .label-top-card { flex: 1; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .label-top-card-title { font-size: 0.65rem; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .label-top-card-val { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+  .label-top-card-sub { font-size: 0.7rem; color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<div id="overlay"></div>
+<button id="hamburger"><span></span><span></span><span></span></button>
+
+<div id="drawer" class="scrollbar-hide">
+  <div class="drawer-title">Ajustes & Stats</div>
+  <div class="tabs">
+    <div class="tab active" data-tab="config">⚙ Config</div>
+    <div class="tab" data-tab="labels">🏷 Etiquetas</div>
+    <div class="tab" data-tab="stats">📊 Stats</div>
+    <div class="tab" data-tab="labelstats">🥧 Por etiq.</div>
+  </div>
+
+  <!-- CONFIG TAB -->
+  <div class="tab-content active" id="tab-config">
+    <div class="config-section">
+      <div class="config-label">Duración (minutos)</div>
+      <div class="config-row">
+        <span class="config-row-label">Trabajo</span>
+        <div class="config-num">
+          <button onclick="adjustConfig('work',-1)">−</button>
+          <span id="cfgWork">25</span>
+          <button onclick="adjustConfig('work',1)">+</button>
+        </div>
+      </div>
+      <div class="config-row">
+        <span class="config-row-label">Descanso corto</span>
+        <div class="config-num">
+          <button onclick="adjustConfig('shortBreak',-1)">−</button>
+          <span id="cfgShortBreak">5</span>
+          <button onclick="adjustConfig('shortBreak',1)">+</button>
+        </div>
+      </div>
+      <div class="config-row">
+        <span class="config-row-label">Descanso largo</span>
+        <div class="config-num">
+          <button onclick="adjustConfig('longBreak',-1)">−</button>
+          <span id="cfgLongBreak">15</span>
+          <button onclick="adjustConfig('longBreak',1)">+</button>
+        </div>
+      </div>
+      <div class="config-row">
+        <span class="config-row-label">Sesiones por ciclo</span>
+        <div class="config-num">
+          <button onclick="adjustConfig('sessions',-1)">−</button>
+          <span id="cfgSessions">4</span>
+          <button onclick="adjustConfig('sessions',1)">+</button>
+        </div>
+      </div>
+    </div>
+    <button class="save-btn" onclick="saveConfig()">Aplicar configuración</button>
+  </div>
+
+  <!-- LABELS TAB -->
+  <div class="tab-content" id="tab-labels">
+    <div class="config-label" style="margin-bottom:12px">Etiquetas activas</div>
+    <div class="label-list" id="labelList"></div>
+    <div class="add-label-row">
+      <input class="add-label-input" id="newLabelInput" placeholder="Nueva etiqueta..." maxlength="24" />
+      <button class="add-label-btn" onclick="addLabel()">+</button>
+    </div>
+    <div class="color-row" id="colorRow"></div>
+  </div>
+
+  <!-- STATS TAB -->
+  <div class="tab-content" id="tab-stats">
+    <div id="statsCards"></div>
+    <div class="wow-section">
+      <div class="wow-title">Week-over-Week</div>
+      <div class="wow-row">
+        <div class="wow-label">Sessions</div>
+        <div><span class="wow-val" id="wowSess">—</span> <span class="wow-sub" id="wowSessSub"></span></div>
+        <div class="wow-delta up" id="wowSessDelta"></div>
+      </div>
+      <hr class="divider" style="margin:10px 0">
+      <div class="wow-row">
+        <div class="wow-label">Focus Time</div>
+        <div><span class="wow-val" id="wowTime">—</span> <span class="wow-sub" id="wowTimeSub"></span></div>
+        <div class="wow-delta up" id="wowTimeDelta"></div>
+      </div>
+    </div>
+    <div class="chart-section">
+      <div class="chart-title">Sessions Trend</div>
+      <canvas id="statsChart"></canvas>
+    </div>
+  </div>
+
+  <!-- LABEL STATS TAB -->
+  <div class="tab-content" id="tab-labelstats">
+    <div class="label-stats-section" id="labelStatsContent"></div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <div id="activeLabelBadge">
+    <div id="activeLabelDot"></div>
+    <span id="activeLabelText">Sin etiqueta</span>
+  </div>
+  <div class="phase-dots" id="phaseDots"></div>
+  <div class="ring-wrap">
+    <div id="ringBg"></div>
+    <svg class="ring-svg" viewBox="0 0 260 260">
+      <circle class="ring-circle" id="ringCircle" cx="130" cy="130" r="122"
+        stroke-dasharray="766.4" stroke-dashoffset="0" />
+    </svg>
+    <div class="ring-inner">
+      <div class="phase-label" id="phaseLabel">Work</div>
+      <div class="session-label" id="sessionLabel">Session 1 of 4</div>
+      <div id="timeDisplay">25:00</div>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" onclick="resetTimer()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      Reset
+    </button>
+    <button id="startBtn" onclick="toggleTimer()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+      <span id="startBtnText">Start</span>
+    </button>
+    <button class="ctrl-btn" onclick="skipPhase()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5,4 15,12 5,20"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+      Skip
+    </button>
+  </div>
+</div>
+
+<script>
+const COLORS = ['#5b9ef9','#4fc98e','#f97b5b','#c45bf9','#f9d75b','#f95bb0','#5bf9e3','#ff8a65'];
+let selectedColor = COLORS[0];
+
+let config = loadJSON('pomo_config', { work: 25, shortBreak: 5, longBreak: 15, sessions: 4 });
+let labels = loadJSON('pomo_labels', [
+  { id: 1, name: 'Trabajo', color: '#5b9ef9' },
+  { id: 2, name: 'Estudio', color: '#4fc98e' },
+  { id: 3, name: 'Lectura', color: '#f97b5b' }
+]);
+let activeLabel = null;
+let stats = loadJSON('pomo_stats', {});
+// labelStats: { labelId: { name, color, sessions, minutes } }
+let labelStats = loadJSON('pomo_label_stats', {});
+
+let phase = 'work', session = 1;
+let totalSeconds = config.work * 60, remaining = totalSeconds;
+let running = false, interval = null;
+const CIRCUMFERENCE = 766.4;
+
+function loadJSON(key, def) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch { return def; } }
+function saveJSON(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+function todayKey() { return new Date().toISOString().slice(0,10); }
+function fmtTime(s) { const m = Math.floor(s/60), sec = s%60; return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`; }
+function fmtMins(mins) { if (!mins) return '0m'; if (mins < 60) return `${mins}m`; return `${Math.floor(mins/60)}h ${mins%60>0?(mins%60)+'m':''}`.trim(); }
+
+function adjustConfig(key, delta) {
+  const ranges = { work:[1,90], shortBreak:[1,30], longBreak:[1,60], sessions:[1,8] };
+  const ids = { work:'cfgWork', shortBreak:'cfgShortBreak', longBreak:'cfgLongBreak', sessions:'cfgSessions' };
+  const [mn,mx] = ranges[key];
+  config[key] = Math.max(mn, Math.min(mx, config[key]+delta));
+  document.getElementById(ids[key]).textContent = config[key];
+}
+function saveConfig() { saveJSON('pomo_config', config); if (!running) resetTimer(); }
+function loadConfigUI() {
+  document.getElementById('cfgWork').textContent = config.work;
+  document.getElementById('cfgShortBreak').textContent = config.shortBreak;
+  document.getElementById('cfgLongBreak').textContent = config.longBreak;
+  document.getElementById('cfgSessions').textContent = config.sessions;
+}
+
+function phaseSeconds() { return (phase==='work'?config.work:phase==='shortBreak'?config.shortBreak:config.longBreak)*60; }
+function phaseName() { return phase==='work'?'Work':phase==='shortBreak'?'Short Break':'Long Break'; }
+
+function updateRing() {
+  const pct = remaining/totalSeconds;
+  document.getElementById('ringCircle').style.strokeDashoffset = CIRCUMFERENCE*(1-pct);
+  document.getElementById('ringCircle').style.stroke = phase==='work'?'var(--blue)':'var(--green)';
+}
+function updateDisplay() {
+  document.getElementById('timeDisplay').textContent = fmtTime(remaining);
+  document.getElementById('phaseLabel').textContent = phaseName();
+  document.getElementById('sessionLabel').textContent = `Session ${session} of ${config.sessions}`;
+  updateRing(); updateDots();
+}
+
+function toggleTimer() {
+  running = !running;
+  const btn = document.getElementById('startBtnText');
+  const icon = document.querySelector('#startBtn svg');
+  if (running) {
+    btn.textContent = 'Pause';
+    icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    interval = setInterval(tick, 1000);
+  } else {
+    btn.textContent = 'Start';
+    icon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+    clearInterval(interval);
+  }
+}
+
+function tick() {
+  remaining--;
+  if (remaining <= 0) { clearInterval(interval); running = false; completePhase(); return; }
+  updateDisplay();
+}
+
+function completePhase() {
+  if (phase === 'work') {
+    const today = todayKey();
+    if (!stats[today]) stats[today] = { sessions: 0, minutes: 0 };
+    stats[today].sessions++;
+    stats[today].minutes += config.work;
+    saveJSON('pomo_stats', stats);
+
+    // record label stats
+    if (activeLabel) {
+      const lid = String(activeLabel.id);
+      if (!labelStats[lid]) labelStats[lid] = { name: activeLabel.name, color: activeLabel.color, sessions: 0, minutes: 0 };
+      labelStats[lid].name = activeLabel.name;
+      labelStats[lid].color = activeLabel.color;
+      labelStats[lid].sessions++;
+      labelStats[lid].minutes += config.work;
+      saveJSON('pomo_label_stats', labelStats);
+    }
+
+    if (session >= config.sessions) { phase = 'longBreak'; session = 1; }
+    else { phase = 'shortBreak'; session++; }
+  } else {
+    if (phase === 'longBreak') session = 1;
+    phase = 'work';
+  }
+  totalSeconds = phaseSeconds(); remaining = totalSeconds;
+  updateDisplay();
+  document.getElementById('startBtnText').textContent = 'Start';
+  document.querySelector('#startBtn svg').innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+  renderStats(); renderLabelStats();
+}
+
+function resetTimer() {
+  clearInterval(interval); running = false; phase = 'work'; session = 1;
+  totalSeconds = config.work*60; remaining = totalSeconds;
+  document.getElementById('startBtnText').textContent = 'Start';
+  document.querySelector('#startBtn svg').innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+  updateDisplay();
+}
+function skipPhase() { clearInterval(interval); running = false; completePhase(); }
+
+function updateDots() {
+  const container = document.getElementById('phaseDots');
+  container.innerHTML = '';
+  for (let i = 1; i <= config.sessions; i++) {
+    const d = document.createElement('div');
+    d.className = 'phase-dot';
+    if (i < session && phase==='work') d.classList.add('done');
+    else if (i===session && phase==='work') d.classList.add('active');
+    else if (phase!=='work') d.classList.add('done');
+    container.appendChild(d);
+  }
+}
+
+function renderLabels() {
+  const list = document.getElementById('labelList');
+  list.innerHTML = '';
+  labels.forEach(l => {
+    const lid = String(l.id);
+    const lStat = labelStats[lid];
+    const div = document.createElement('div');
+    div.className = 'label-item' + (activeLabel && activeLabel.id===l.id ? ' selected' : '');
+    div.innerHTML = `
+      <div class="label-dot" style="background:${l.color}"></div>
+      <span class="label-name">${l.name}</span>
+      ${lStat ? `<span class="label-stat">${fmtMins(lStat.minutes)}</span>` : ''}
+      <button class="label-delete" title="Eliminar" onclick="deleteLabel(${l.id}, event)">✕</button>
+    `;
+    div.addEventListener('click', () => selectLabel(l));
+    list.appendChild(div);
+  });
+}
+function selectLabel(l) {
+  activeLabel = (activeLabel && activeLabel.id===l.id) ? null : l;
+  renderLabels();
+  const badge = document.getElementById('activeLabelBadge');
+  if (activeLabel) {
+    badge.classList.add('visible');
+    document.getElementById('activeLabelText').textContent = activeLabel.name;
+    document.getElementById('activeLabelDot').style.background = activeLabel.color;
+  } else { badge.classList.remove('visible'); }
+}
+function deleteLabel(id, e) {
+  e.stopPropagation();
+  labels = labels.filter(l => l.id!==id);
+  if (activeLabel && activeLabel.id===id) { activeLabel = null; document.getElementById('activeLabelBadge').classList.remove('visible'); }
+  saveJSON('pomo_labels', labels);
+  renderLabels();
+}
+function addLabel() {
+  const input = document.getElementById('newLabelInput');
+  const name = input.value.trim();
+  if (!name) return;
+  labels.push({ id: Date.now(), name, color: selectedColor });
+  saveJSON('pomo_labels', labels);
+  input.value = '';
+  renderLabels();
+}
+document.getElementById('newLabelInput').addEventListener('keydown', e => { if (e.key==='Enter') addLabel(); });
+
+function renderColorRow() {
+  const row = document.getElementById('colorRow');
+  row.innerHTML = '';
+  COLORS.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (c===selectedColor?' selected':'');
+    sw.style.background = c;
+    sw.addEventListener('click', () => { selectedColor = c; renderColorRow(); });
+    row.appendChild(sw);
+  });
+}
+
+// ── LABEL STATS PIE
+function renderLabelStats() {
+  const container = document.getElementById('labelStatsContent');
+  const entries = Object.entries(labelStats).filter(([,v]) => v.minutes > 0);
+
+  if (entries.length === 0) {
+    container.innerHTML = `<div class="no-label-data">Aún no hay sesiones con etiqueta.<br>Selecciona una etiqueta antes de iniciar.</div>`;
+    return;
+  }
+
+  const totalMins = entries.reduce((a,[,v]) => a+v.minutes, 0);
+  const totalSess = entries.reduce((a,[,v]) => a+v.sessions, 0);
+  const sorted = [...entries].sort((a,b) => b[1].minutes - a[1].minutes);
+  const topLabel = sorted[0][1];
+
+  // Top cards
+  let html = `
+    <div class="label-stats-header">Resumen por etiqueta</div>
+    <div class="label-top-row">
+      <div class="label-top-card">
+        <div class="label-top-card-title">Más tiempo</div>
+        <div class="label-top-card-val" style="color:${topLabel.color}">${topLabel.name}</div>
+        <div class="label-top-card-sub">${fmtMins(topLabel.minutes)}</div>
+      </div>
+      <div class="label-top-card">
+        <div class="label-top-card-title">Total etiquetado</div>
+        <div class="label-top-card-val">${fmtMins(totalMins)}</div>
+        <div class="label-top-card-sub">${totalSess} sesiones</div>
+      </div>
+    </div>
+  `;
+
+  // PIE SVG
+  html += `<div class="chart-title" style="margin-bottom:8px">Distribución de tiempo</div>`;
+  html += `<div class="pie-wrap"><svg id="pieChart" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
+
+  // Legend
+  html += `<div class="pie-legend">`;
+  sorted.forEach(([lid, v]) => {
+    const pct = Math.round(v.minutes/totalMins*100);
+    html += `
+      <div class="pie-legend-row">
+        <div class="pie-legend-dot" style="background:${v.color}"></div>
+        <div class="pie-legend-name">${v.name}</div>
+        <div class="pie-legend-vals">
+          <div class="pie-legend-mins">${fmtMins(v.minutes)}</div>
+          <div class="pie-legend-pct">${pct}% · ${v.sessions} ses.</div>
+        </div>
+      </div>`;
+  });
+  html += `</div>`;
+
+  container.innerHTML = html;
+
+  // Draw pie
+  drawPie(sorted, totalMins);
+}
+
+function drawPie(sorted, totalMins) {
+  const svg = document.getElementById('pieChart');
+  if (!svg) return;
+  const cx = 80, cy = 80, r = 64, innerR = 36;
+  let startAngle = -Math.PI / 2;
+
+  sorted.forEach(([, v]) => {
+    const slice = (v.minutes / totalMins) * Math.PI * 2;
+    const endAngle = startAngle + slice;
+    const x1 = cx + r * Math.cos(startAngle), y1 = cy + r * Math.sin(startAngle);
+    const x2 = cx + r * Math.cos(endAngle), y2 = cy + r * Math.sin(endAngle);
+    const xi1 = cx + innerR * Math.cos(endAngle), yi1 = cy + innerR * Math.sin(endAngle);
+    const xi2 = cx + innerR * Math.cos(startAngle), yi2 = cy + innerR * Math.sin(startAngle);
+    const large = slice > Math.PI ? 1 : 0;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${xi1} ${yi1} A ${innerR} ${innerR} 0 ${large} 0 ${xi2} ${yi2} Z`);
+    path.setAttribute('fill', v.color);
+    path.setAttribute('opacity', '0.9');
+    path.style.transition = 'opacity 0.2s';
+    path.addEventListener('mouseenter', () => path.setAttribute('opacity','1'));
+    path.addEventListener('mouseleave', () => path.setAttribute('opacity','0.9'));
+    svg.appendChild(path);
+
+    // gap line
+    const gap = document.createElementNS('http://www.w3.org/2000/svg','line');
+    gap.setAttribute('x1', cx + innerR*Math.cos(startAngle));
+    gap.setAttribute('y1', cy + innerR*Math.sin(startAngle));
+    gap.setAttribute('x2', cx + r*Math.cos(startAngle));
+    gap.setAttribute('y2', cy + r*Math.sin(startAngle));
+    gap.setAttribute('stroke', '#13151f');
+    gap.setAttribute('stroke-width', '2');
+    svg.appendChild(gap);
+
+    startAngle = endAngle;
+  });
+
+  // Center total
+  const totalMinsAll = sorted.reduce((a,[,v]) => a+v.minutes, 0);
+  const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+  txt.setAttribute('x', cx); txt.setAttribute('y', cy-6);
+  txt.setAttribute('text-anchor','middle'); txt.setAttribute('fill','#e8eaf6');
+  txt.setAttribute('font-size','13'); txt.setAttribute('font-weight','700');
+  txt.setAttribute('font-family','DM Sans, sans-serif');
+  txt.textContent = fmtMins(totalMinsAll);
+  svg.appendChild(txt);
+
+  const sub = document.createElementNS('http://www.w3.org/2000/svg','text');
+  sub.setAttribute('x', cx); sub.setAttribute('y', cy+10);
+  sub.setAttribute('text-anchor','middle'); sub.setAttribute('fill','#4a5568');
+  sub.setAttribute('font-size','9'); sub.setAttribute('font-family','DM Sans, sans-serif');
+  sub.textContent = 'total';
+  svg.appendChild(sub);
+}
+
+// ── STATS
+function getWeekDays(offset=0) {
+  const days = [];
+  for (let i=6;i>=0;i--) { const d=new Date(); d.setDate(d.getDate()-i-offset*7); days.push(d.toISOString().slice(0,10)); }
+  return days;
+}
+function renderStats() {
+  const thisWeek = getWeekDays(0), lastWeek = getWeekDays(1);
+  const twSess = thisWeek.reduce((a,k)=>a+(stats[k]?.sessions||0),0);
+  const twMins = thisWeek.reduce((a,k)=>a+(stats[k]?.minutes||0),0);
+  const lwSess = lastWeek.reduce((a,k)=>a+(stats[k]?.sessions||0),0);
+  const lwMins = lastWeek.reduce((a,k)=>a+(stats[k]?.minutes||0),0);
+  const allSess = Object.values(stats).reduce((a,v)=>a+v.sessions,0);
+  const allMins = Object.values(stats).reduce((a,v)=>a+v.minutes,0);
+  const activeDays = Object.keys(stats).length;
+  const avgSess = activeDays?(allSess/activeDays).toFixed(1):0;
+  const avgMins = activeDays?Math.round(allMins/activeDays):0;
+  let bestDay=null,bestSess=0,bestMins=0;
+  Object.entries(stats).forEach(([k,v])=>{ if(v.sessions>bestSess){bestSess=v.sessions;bestMins=v.minutes;bestDay=k;} });
+  const bestLabel = bestDay?`${bestDay.slice(5)} (${fmtMins(bestMins)})`:'—';
+  const cards = [
+    {icon:'✓',title:'Completed Sessions',val:allSess},
+    {icon:'⏱',title:'Total Focus Time',val:fmtMins(allMins)},
+    {icon:'◎',title:'Avg Sessions / Day',val:avgSess},
+    {icon:'↗',title:'Avg Focus Time / Day',val:fmtMins(avgMins)},
+    {icon:'🏆',title:'Best Day',val:bestLabel},
+    {icon:'📅',title:'Active Days',val:`${activeDays} / 7`}
+  ];
+  document.getElementById('statsCards').innerHTML = cards.map(c=>`
+    <div class="stat-card"><div class="stat-icon">${c.icon}</div><div class="stat-info"><div class="stat-title">${c.title}</div><div class="stat-value">${c.val}</div></div></div>
+  `).join('');
+  document.getElementById('wowSess').textContent = twSess;
+  document.getElementById('wowSessSub').textContent = `vs ${lwSess} last week`;
+  const sessDelta = lwSess?Math.round((twSess-lwSess)/lwSess*100):null;
+  const sessEl = document.getElementById('wowSessDelta');
+  if(sessDelta!==null){sessEl.textContent=`${sessDelta>=0?'▲':'▼'} ${Math.abs(sessDelta)}%`;sessEl.className=`wow-delta ${sessDelta>=0?'up':'down'}`;}
+  document.getElementById('wowTime').textContent = fmtMins(twMins);
+  document.getElementById('wowTimeSub').textContent = `vs ${fmtMins(lwMins)} last week`;
+  const timeDelta = lwMins?Math.round((twMins-lwMins)/lwMins*100):null;
+  const timeEl = document.getElementById('wowTimeDelta');
+  if(timeDelta!==null){timeEl.textContent=`${timeDelta>=0?'▲':'▼'} ${Math.abs(timeDelta)}%`;timeEl.className=`wow-delta ${timeDelta>=0?'up':'down'}`;}
+  drawChart(thisWeek, lastWeek);
+}
+
+function drawChart(thisWeek, lastWeek) {
+  const canvas = document.getElementById('statsChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth*2; canvas.height = 200;
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const tw=thisWeek.map(k=>stats[k]?.sessions||0);
+  const lw=lastWeek.map(k=>stats[k]?.sessions||0);
+  const maxVal=Math.max(...tw,...lw,1);
+  const pad={l:20,r:20,t:20,b:30};
+  const gW=W-pad.l-pad.r,gH=H-pad.t-pad.b;
+  const xPos=i=>pad.l+(i/(tw.length-1))*gW;
+  const yPos=v=>pad.t+gH-(v/maxVal)*gH;
+  function drawLine(data,color){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.lineJoin='round';
+    data.forEach((v,i)=>i===0?ctx.moveTo(xPos(i),yPos(v)):ctx.lineTo(xPos(i),yPos(v)));
+    ctx.stroke();
+  }
+  ctx.strokeStyle='#2a2f4a';ctx.lineWidth=1;
+  [0,maxVal/2,maxVal].forEach(v=>{const y=yPos(v);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y);ctx.stroke();ctx.fillStyle='#4a5568';ctx.font='14px DM Sans';ctx.fillText(Math.round(v),0,y+4);});
+  drawLine(lw,'#4fc98e');drawLine(tw,'#5b9ef9');
+  ctx.fillStyle='#4a5568';ctx.font='14px DM Sans';ctx.textAlign='center';
+  thisWeek.forEach((k,i)=>{if(i%2===0)ctx.fillText(k.slice(8),xPos(i),H-4);});
+}
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-'+tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab==='stats') renderStats();
+    if (tab.dataset.tab==='labelstats') renderLabelStats();
+  });
+});
+
+document.getElementById('hamburger').addEventListener('click', () => {
+  const open = document.getElementById('drawer').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('open',open);
+  document.getElementById('hamburger').classList.toggle('open',open);
+  if (open) renderStats();
+});
+document.getElementById('overlay').addEventListener('click', () => {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
+  document.getElementById('hamburger').classList.remove('open');
+});
+
+loadConfigUI();
+renderLabels();
+renderColorRow();
+resetTimer();
+</script>
+</body>
+</html>
